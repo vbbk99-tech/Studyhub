@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyHub - Ultra High Storage PDF & Notes Portal</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Welcome Screen -->
+  <section id="welcome-screen">
+    <h1>📚 StudyHub Portal</h1>
+    <p>Ultra High-Storage Local PDF notes, images, PYQs, and notices — 500MB तक की फ़ाइल लिमिट और Persistent IndexedDB Storage के साथ।</p>
+    <button class="btn-start" onclick="openDashboard()">Let's Start →</button>
+  </section>
+
+  <!-- Dashboard Screen -->
+  <section id="dashboard-screen">
+    <header>
+      <div class="logo">📚 StudyHub</div>
+      <div class="header-actions">
+        <span id="storage-pill" class="storage-pill">💾 Storage: Checking...</span>
+        <span id="role-badge" class="badge badge-viewer">Viewer Mode</span>
+        <button id="auth-btn" class="btn btn-primary" onclick="handleAuthClick()">Admin Login</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <!-- Search Bar -->
+      <div class="search-wrapper">
+        <span class="search-icon">🔍</span>
+        <input
+          type="search"
+          id="search-input"
+          placeholder="Notes, PYQ, topic या PDF नाम से खोजें (उदा. DBMS, OS, Midsem)..."
+          oninput="handleSearch(this.value)"
+        />
+        <button id="clear-search-btn" class="clear-search-btn" onclick="clearSearch()" title="खोज साफ़ करें">×</button>
+      </div>
+
+      <!-- Category Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" onclick="filterCategory('All', this)">✨ All</button>
+        <button class="tab-btn" onclick="filterCategory('Notes', this)">📘 Notes</button>
+        <button class="tab-btn" onclick="filterCategory('Important Concepts', this)">💡 Important Concepts</button>
+        <button class="tab-btn" onclick="filterCategory('Midsem PYQ', this)">📝 Midsem PYQ</button>
+        <button class="tab-btn" onclick="filterCategory('Semester PYQ', this)">🎓 Semester PYQ</button>
+        <button class="tab-btn" onclick="filterCategory('Important Notice', this)">📢 Important Notice</button>
+      </div>
+
+      <!-- Admin Upload Panel -->
+      <div id="admin-upload-panel">
+        <h3>📄 Ultra Large PDF / Image अपलोड करें (Up to 500MB)</h3>
+        <form id="upload-form" onsubmit="addResource(event)">
+          <div class="form-grid">
+            <select id="res-category" required>
+              <option value="Notes">Notes</option>
+              <option value="Important Concepts">Important Concepts</option>
+              <option value="Midsem PYQ">Midsem PYQ</option>
+              <option value="Semester PYQ">Semester PYQ</option>
+              <option value="Important Notice">Important Notice</option>
+            </select>
+            <input type="text" id="res-title" placeholder="शीर्षक (उदा. DBMS Complete Book PDF)" required />
+          </div>
+
+          <div class="file-upload-box">
+            <label for="res-file">📎 अपने डिवाइस से PDF या Image चुनें:</label>
+            <input type="file" id="res-file" accept="application/pdf,image/*" />
+            <span class="file-hint">⚡ Limit: 500MB per file (असली स्टोरेज ब्राउज़र व डिवाइस की खाली जगह पर निर्भर करता है)।</span>
+          </div>
+
+          <textarea id="res-desc" placeholder="विवरण या महत्वपूर्ण नोटिस लिखें..." required></textarea>
+          <button id="publish-btn" type="submit" class="btn btn-primary">Publish करें ✨</button>
+        </form>
+      </div>
+
+      <!-- Resource Cards -->
+      <div id="resource-list" class="grid"></div>
+    </div>
+  </section>
+
+  <!-- Admin Login Modal -->
+  <div id="login-modal" class="modal-overlay">
+    <div class="modal-box">
+      <h3>🔐 Admin Login</h3>
+      <p style="margin: 0.5rem 0 1rem; color: #64748b; font-size: 0.9rem;">Local PDF अपलोड या डिलीट करने के लिए पासवर्ड डालें।</p>
+      <input type="password" id="admin-password" placeholder="Enter Password ..." />
+      <div class="modal-actions">
+        <button class="btn btn-outline" onclick="closeLoginModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="verifyAdmin()">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Image Viewer Modal -->
+  <div id="image-viewer-modal" class="modal-overlay" onclick="closeImageViewer()">
+    <button class="close-viewer" onclick="closeImageViewer()">×</button>
+    <img id="viewer-img" src="" alt="Full Preview" onclick="event.stopPropagation()" />
+  </div>
+
+  <script>
+    const ADMIN_PASSWORD = "Vishal@123";
+    const DB_NAME = "StudyHubDB_Ultra";
+    const STORE_NAME = "resources";
+    const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
+
+    let db = null;
+    let isAdmin = false;
+    let currentFilter = "All";
+    let searchQuery = "";
+    let resources = [];
+    const activeObjectUrls = new Map();
+
+    const defaultData = [
+      {
+        id: 1,
+        category: "Notes",
+        title: "Operating System - Unit 1",
+        desc: "Process scheduling, Threads और Memory Management के नोट्स।",
+        fileBlob: null,
+        fileType: null,
+        fileName: null,
+        fileSize: 0,
+        date: "24 Dec 2026"
+      },
+      {
+        id: 2,
+        category: "Important Notice",
+        title: "प्रैक्टिकल एग्जाम शेड्यूल जारी",
+        desc: "सभी छात्रों को सूचित किया जाता है कि प्रैक्टिकल वाइवा 5 जनवरी से शुरू होंगे।",
+        fileBlob: null,
+        fileType: null,
+        fileName: null,
+        fileSize: 0,
+        date: "24 Dec 2026"
+      }
+    ];
+
+    function formatMB(bytes) {
+      return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    async function updateStorageMeter() {
+      const pill = document.getElementById("storage-pill");
+      if (!isAdmin || !pill) return;
+
+      if (!navigator.storage || !navigator.storage.estimate) {
+        pill.textContent = "💾 Storage: IndexedDB Active";
+        return;
+      }
+      try {
+        if (navigator.storage.persist) {
+          await navigator.storage.persist();
+        }
+        const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+        pill.textContent = `💾 Used: ${formatMB(usage)} / ${formatMB(quota)}`;
+      } catch {
+        pill.textContent = "💾 Storage: IndexedDB Active";
+      }
+    }
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = e => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        request.onsuccess = e => {
+          db = e.target.result;
+          resolve(db);
+        };
+        request.onerror = e => reject(e.target.error);
+      });
+    }
+
+    function loadResources() {
+      return new Promise(resolve => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          if (req.result.length === 0) {
+            resources = [...defaultData];
+            const writeTx = db.transaction(STORE_NAME, "readwrite");
+            const writeStore = writeTx.objectStore(STORE_NAME);
+            defaultData.forEach(item => writeStore.put(item));
+          } else {
+            resources = req.result.sort((a, b) => b.id - a.id);
+          }
+          resolve(resources);
+        };
+      });
+    }
+
+    function saveItemToDB(item) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.put(item);
+        req.onsuccess = () => resolve();
+        req.onerror = e => reject(e.target.error);
+      });
+    }
+
+    function deleteItemFromDB(id) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.delete(id);
+        req.onsuccess = () => resolve();
+        req.onerror = e => reject(e.target.error);
+      });
+    }
+
+    async function openDashboard() {
+      document.getElementById("welcome-screen").style.display = "none";
+      document.getElementById("dashboard-screen").style.display = "block";
+      if (!db) {
+        await initDB();
+        await loadResources();
+      }
+      updateAuthUI();
+    }
+
+    function handleAuthClick() {
+      if (isAdmin) {
+        isAdmin = false;
+        updateAuthUI();
+      } else {
+        document.getElementById("login-modal").style.display = "flex";
+        const input = document.getElementById("admin-password");
+        input.value = "";
+        input.focus();
+      }
+    }
+
+    function closeLoginModal() {
+      document.getElementById("login-modal").style.display = "none";
+    }
+
+    function verifyAdmin() {
+      const pass = document.getElementById("admin-password").value;
+      if (pass === ADMIN_PASSWORD) {
+        isAdmin = true;
+        closeLoginModal();
+        updateAuthUI();
+      } else {
+        alert("गलत पासवर्ड!");
+      }
+    }
+
+    function updateAuthUI() {
+      const badge = document.getElementById("role-badge");
+      const authBtn = document.getElementById("auth-btn");
+      const panel = document.getElementById("admin-upload-panel");
+      const storagePill = document.getElementById("storage-pill");
+
+      if (isAdmin) {
+        badge.textContent = "Admin Mode";
+        badge.className = "badge badge-admin";
+        authBtn.textContent = "Logout";
+        authBtn.className = "btn btn-outline";
+        panel.style.display = "block";
+        storagePill.style.display = "inline-block";
+        updateStorageMeter();
+      } else {
+        badge.textContent = "Viewer Mode";
+        badge.className = "badge badge-viewer";
+        authBtn.textContent = "Admin Login";
+        authBtn.className = "btn btn-primary";
+        panel.style.display = "none";
+        storagePill.style.display = "none";
+      }
+      renderResources();
+    }
+
+    function filterCategory(category, btnElement) {
+      currentFilter = category;
+      document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
+      btnElement.classList.add("active");
+      renderResources();
+    }
+
+    function handleSearch(value) {
+      searchQuery = value.trim().toLowerCase();
+      const clearBtn = document.getElementById("clear-search-btn");
+      clearBtn.style.display = searchQuery ? "inline-flex" : "none";
+      renderResources();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById("search-input");
+      input.value = "";
+      handleSearch("");
+      input.focus();
+    }
+
+    async function addResource(e) {
+      e.preventDefault();
+      if (!isAdmin) return;
+
+      const file = document.getElementById("res-file").files[0];
+      if (file && file.size > MAX_FILE_SIZE) {
+        alert("कृपया 500MB से छोटी फ़ाइल चुनें।");
+        return;
+      }
+
+      const publishBtn = document.getElementById("publish-btn");
+      publishBtn.disabled = true;
+      publishBtn.textContent = "Saving...";
+
+      const newItem = {
+        id: Date.now(),
+        category: document.getElementById("res-category").value,
+        title: document.getElementById("res-title").value.trim(),
+        desc: document.getElementById("res-desc").value.trim(),
+        fileBlob: file || null,
+        fileType: file ? file.type : null,
+        fileName: file ? file.name : null,
+        fileSize: file ? file.size : 0,
+        date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+      };
+
+      try {
+        await saveItemToDB(newItem);
+        resources.unshift(newItem);
+        document.getElementById("upload-form").reset();
+        await updateStorageMeter();
+        renderResources();
+      } catch (err) {
+        alert("स्टोरेज कोटा पूरा हो गया या फ़ाइल सेव नहीं हो सकी: " + err);
+      } finally {
+        publishBtn.disabled = false;
+        publishBtn.textContent = "Publish करें ✨";
+      }
+    }
+
+    function getObjectUrl(item) {
+      if (!item || !item.fileBlob) return "";
+      if (!activeObjectUrls.has(item.id)) {
+        activeObjectUrls.set(item.id, URL.createObjectURL(item.fileBlob));
+      }
+      return activeObjectUrls.get(item.id);
+    }
+
+    function openPdfById(id) {
+      const item = resources.find(r => r.id === id);
+      const url = getObjectUrl(item);
+      if (url) window.open(url, "_blank");
+    }
+
+    function downloadFileById(id) {
+      const item = resources.find(r => r.id === id);
+      const url = getObjectUrl(item);
+      if (!url) return;
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = item.fileName || "file";
+      a.click();
+    }
+
+    async function deleteResource(id) {
+      if (!isAdmin) return;
+      if (confirm("क्या आप इस पोस्ट को डिलीट करना चाहते हैं?")) {
+        await deleteItemFromDB(id);
+        if (activeObjectUrls.has(id)) {
+          URL.revokeObjectURL(activeObjectUrls.get(id));
+          activeObjectUrls.delete(id);
+        }
+        resources = resources.filter(item => item.id !== id);
+        await updateStorageMeter();
+        renderResources();
+      }
+    }
+
+    function openImageViewer(id) {
+      const item = resources.find(r => r.id === id);
+      const url = getObjectUrl(item);
+      if (!url) return;
+      document.getElementById("viewer-img").src = url;
+      document.getElementById("image-viewer-modal").style.display = "flex";
+    }
+
+    function closeImageViewer() {
+      document.getElementById("image-viewer-modal").style.display = "none";
+    }
+
+    function renderResources() {
+      const container = document.getElementById("resource-list");
+      const filtered = resources.filter(item => {
+        const matchesCategory = currentFilter === "All" || item.category === currentFilter;
+        if (!matchesCategory) return false;
+        if (!searchQuery) return true;
+
+        const haystack = [
+          item.title,
+          item.desc,
+          item.category,
+          item.fileName || ""
+        ].join(" ").toLowerCase();
+
+        return haystack.includes(searchQuery);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty-state">इस खोज या कैटेगरी में कोई नोट या PYQ नहीं मिला।</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const catClass = "cat-" + item.category.replace(/\s+/g, "-");
+        const isImage = item.fileType && item.fileType.startsWith("image/");
+        const isPDF = item.fileType === "application/pdf";
+        const imgUrl = isImage ? getObjectUrl(item) : "";
+        const sizeText = isAdmin && item.fileSize ? ` (${formatMB(item.fileSize)})` : "";
+
+        return `
+          <div class="card ${catClass}">
+            <div>
+              <span class="card-category">${item.category}</span>
+              <h4>${item.title}</h4>
+              <p>${item.desc}</p>
+              ${isPDF ? `<div class="pdf-chip">📄 ${item.fileName || "document.pdf"}${sizeText}</div>` : ""}
+              ${isImage ? `<img src="${imgUrl}" class="card-img-preview" alt="${item.title}" onclick="openImageViewer(${item.id})" />` : ""}
+            </div>
+            <div class="card-footer">
+              <span>📅 ${item.date}</span>
+              <div class="card-actions">
+                ${isPDF ? `<button class="link-btn pdf-btn" onclick="openPdfById(${item.id})">👁️ View PDF</button>` : ""}
+                ${isPDF ? `<button class="link-btn pdf-btn" onclick="downloadFileById(${item.id})">⬇️ Download</button>` : ""}
+                ${isImage ? `<button class="link-btn img-btn" onclick="downloadFileById(${item.id})">⬇️ Save Image</button>` : ""}
+                ${isAdmin ? `<button class="btn btn-danger" style="padding:5px 10px; font-size:0.8rem;" onclick="deleteResource(${item.id})">Delete</button>` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
