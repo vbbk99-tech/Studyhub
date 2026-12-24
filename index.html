@@ -11,7 +11,8 @@
   <!-- Welcome Screen -->
   <section id="welcome-screen">
     <h1>📚 StudyHub Portal</h1>
-    <p>Ultra High-Storage Local PDF notes, images, PYQs, and notices — 500MB तक की फ़ाइल लिमिट और Persistent IndexedDB Storage के साथ।</p>
+    <p>All notes, important concepts, mid-semester PYQs, end-semester PYQs, images, PDFs, and important notices are available here in one place.</p>
+    <button class="btn-start" onclick="openDashboard()">Let's Start →</button></p>
     <button class="btn-start" onclick="openDashboard()">Let's Start →</button>
   </section>
 
@@ -33,7 +34,7 @@
         <input
           type="search"
           id="search-input"
-          placeholder="Notes, PYQ, topic या PDF नाम से खोजें (उदा. DBMS, OS, Midsem)..."
+          placeholder="Notes, PYQ, topic  or PDF (eg... Midsem)..."
           oninput="handleSearch(this.value)"
         />
         <button id="clear-search-btn" class="clear-search-btn" onclick="clearSearch()" title="खोज साफ़ करें">×</button>
@@ -100,7 +101,7 @@
   </div>
 
   <script>
-    const ADMIN_PASSWORD = "Vishal@123";
+    const ADMIN_PASSWORD = "Vishal@4554";
     const DB_NAME = "StudyHubDB_Ultra";
     const STORE_NAME = "resources";
     const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
@@ -249,7 +250,7 @@
         closeLoginModal();
         updateAuthUI();
       } else {
-        alert("गलत पासवर्ड!");
+        alert("Worng Password!");
       }
     }
 
